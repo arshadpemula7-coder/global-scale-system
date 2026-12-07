@@ -1,0 +1,30 @@
+
+# Dependências
+node_modules/
+**/node_modules/
+
+# Bases de dados
+*.db
+*.db-shm
+*.db-wal
+
+# Certificados e chaves privadas
+certs/server.key
+certs/jwt_private.pem
+certs/*.key
+
+# Configurações e segredos
+.env
+.env.*
+!.env.example
+
+# Dados e auditoria
+data/
+shared/audit/
+**/audit/*.jsonl
+
+# Ficheiros temporários
+diagnostico.js
+verifica.js
+*.log
+.DS_Store

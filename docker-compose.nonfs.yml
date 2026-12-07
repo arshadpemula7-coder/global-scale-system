@@ -1,0 +1,20 @@
+# Alternativa SEM servidor NFS (para ambientes sem modulo nfsd no kernel, p.ex. Docker Desktop/WSL2).
+# O DFS passa a ser um volume Docker partilhado por todos os nos (mesmo ponto /mnt/dfs/audit).
+# Uso:  docker compose -f docker-compose.yml -f docker-compose.nonfs.yml up --build -d
+# Requer Docker Compose >= 2.24 (tags !override).
+services:
+  nfs-server:
+    profiles: ["nfs"]            # nao arranca por omissao
+  auth-service:
+    depends_on: !override []
+  shard-eu:
+    depends_on: !override []
+  shard-am:
+    depends_on: !override []
+  shard-af:
+    depends_on: !override []
+  legacy-bank:
+    depends_on: !override []
+volumes:
+  dfs-audit: !override
+    driver: local

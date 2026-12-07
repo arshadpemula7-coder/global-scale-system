@@ -1,0 +1,8 @@
+{
+  "name": "global-scale-system",
+  "version": "1.0.0",
+  "description": "Plataforma financeira distribuida (ISUTC - Sistemas Distribuidos e Paralelos)",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": { "demo": "node scripts/demo.js" }
+}

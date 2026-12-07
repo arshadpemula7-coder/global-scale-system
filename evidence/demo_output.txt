@@ -1,0 +1,117 @@
+
+==============================================================================
+0. ARRANQUE DOS NÓS (auth, shard-EU, shard-AM, shard-AF, legacy-bank[Python], core-api)
+==============================================================================
+   todos os nós responderam /health via HTTPS
+   saldos [inicial]: EU-001=1000.00  EU-002=500.00  AM-001=800.00  AM-002=300.00  AF-001=700.00  AF-002=300.00
+
+==============================================================================
+1. TRANSFERÊNCIA ENTRE NÓS DIFERENTES (EU-001 -> AM-001, 100.00 USD) [2PC com sucesso]
+==============================================================================
+   HTTP 201 -> {"txid":"9a197baf-c006-4964-b6fe-e28bca8a44a1","from":"EU-001","to":"AM-001","amount_cents":10000,"currency":"USD","state":"COMMITTED","reason":null,"settlement":"ACCEPTED","rerouted_to":null,"credit_delivered":null,"receipt_sha256":"5ec5e8b6c9ef7a4f26ce07adfe9703483eb3650b793b61ed9073b11c8f1e7ded"}
+   saldos [após sucesso]: EU-001=900.00  EU-002=500.00  AM-001=900.00  AM-002=300.00  AF-001=700.00  AF-002=300.00
+
+==============================================================================
+1b. NÓ DE ÁFRICA (shard-AF): EU -> AF e AF -> AM (200.00 e 50.00 USD) [2PC com o 3.º fragmento]
+==============================================================================
+   HTTP 201 -> {"txid":"08db479a-572d-46fe-853c-37d24a604053","from":"EU-001","to":"AF-001","amount_cents":20000,"currency":"USD","state":"COMMITTED","reason":null,"settlement":"ACCEPTED","rerouted_to":null,"credit_delivered":null,"receipt_sha256":"029743ff0a64f33f5424c9ef6dbe77011813ae2aa89100caab9172093d0da95f"}
+   HTTP 201 -> {"txid":"091b8528-536f-45f6-a1f4-fbefb6ef2139","from":"AF-001","to":"AM-001","amount_cents":5000,"currency":"USD","state":"COMMITTED","reason":null,"settlement":"ACCEPTED","rerouted_to":null,"credit_delivered":null,"receipt_sha256":"92f5234c27ef67446cbb18b997bdca018e9235ad46568ee5151938c0cfd97042"}
+   Amina tenta debitar conta de outra região:
+   HTTP 403 -> {"error":"not_your_account"}
+   saldos [após transferências com AF]: EU-001=700.00  EU-002=500.00  AM-001=950.00  AM-002=300.00  AF-001=850.00  AF-002=300.00
+
+==============================================================================
+1c. FAILOVER: NÓ DE DESTINO (AF) CAÍDO [crédito segue para outro nó disponível, sem abortar]
+==============================================================================
+   shard-af DERRUBADO (kill -9)
+   HTTP 201 -> {"txid":"9b8b9384-3227-4cca-8d9a-c891ad531a99","from":"EU-001","to":"AF-002","amount_cents":3000,"currency":"USD","state":"COMMITTED","reason":null,"settlement":"ACCEPTED","rerouted_to":"shard-eu","credit_delivered":false,"receipt_sha256":"7065495220c3cc5c62eb790b24fabe7d2ce2d6f1e74cd7ff956168f491f45535"}
+   shard-eu (substituto): crédito retido = 30.00  (AF-002 ainda não o recebeu: o nó dono está em baixo)
+   shard-af REINICIADO (dados recuperados do disco); a aguardar entrega automática...
+   estado final da tx 1c: {"txid":"9b8b9384-3227-4cca-8d9a-c891ad531a99","from":"EU-001","to":"AF-002","amount_cents":3000,"currency":"USD","state":"COMMITTED","reason":null,"settlement":"ACCEPTED","rerouted_to":"shard-eu","credit_delivered":true,"receipt_sha256":"7065495220c3cc5c62eb790b24fabe7d2ce2d6f1e74cd7ff956168f491f45535"}
+   shard-eu: crédito retido = 0.00 (entregue ao nó dono)
+   saldos [AF-002 recebeu 30.00]: EU-001=670.00  EU-002=500.00  AM-001=950.00  AM-002=300.00  AF-001=850.00  AF-002=330.00
+
+==============================================================================
+2. FUNDOS INSUFICIENTES (EU-002 tem 500.00; pede 900.00) [voto NO -> ABORT]
+==============================================================================
+   HTTP 409 -> {"txid":"256cdba9-7b55-4295-8a87-da67a5fd5f6a","from":"EU-002","to":"AM-002","amount_cents":90000,"currency":"USD","state":"ABORTED","reason":"insufficient_funds","settlement":null,"rerouted_to":null,"credit_delivered":null,"receipt_sha256":"c340d899f6885165529107393f6ecdc4ffdaa2b9fe183dadc732bbc2e85d02b2"}
+   saldos [sem alteração]: EU-001=670.00  EU-002=500.00  AM-001=950.00  AM-002=300.00  AF-001=850.00  AF-002=330.00
+
+==============================================================================
+3. NÓ DE ORIGEM CAÍDO (shard-AM, débito AM-001) [sem failover no débito: PREPARE falha -> ABORT, sem perda de dinheiro]
+==============================================================================
+   shard-am DERRUBADO
+   HTTP 409 -> {"txid":"87060778-790c-4f8a-87a9-19e69441dd8b","from":"AM-001","to":"EU-001","amount_cents":5000,"currency":"USD","state":"ABORTING","reason":"node_unreachable(ECONNREFUSED)","settlement":null,"rerouted_to":null,"credit_delivered":null,"receipt_sha256":"261fdf5a6c221f2d55943d65ef1157d0288edd3629ed832a86047354dcfb84dc"}
+   EU-001 após falha: saldo=670.00 reservado=0.00 (nada creditado)
+   shard-am REINICIADO (dados recuperados do disco)
+   estado final da tx 3: {"txid":"87060778-790c-4f8a-87a9-19e69441dd8b","from":"AM-001","to":"EU-001","amount_cents":5000,"currency":"USD","state":"ABORTED","reason":"node_unreachable(ECONNREFUSED)","settlement":null,"rerouted_to":null,"credit_delivered":null,"receipt_sha256":"1e23d5ae9496dca5ed997a9379f5e78a5ace6ac6b4c7bcba7a635cebfccfedd0"}
+   saldos [após recuperação]: EU-001=670.00  EU-002=500.00  AM-001=950.00  AM-002=300.00  AF-001=850.00  AF-002=330.00
+
+==============================================================================
+3b. FAILOVER ENCADEADO: DESTINO (AM) E O PRIMEIRO SUBSTITUTO (EU) CAÍDOS [o crédito segue para o 3.º nó, AF]
+==============================================================================
+   shard-am e shard-eu DERRUBADOS
+   HTTP 201 -> {"txid":"bc75fd35-873b-4c9a-b46c-ce34023f4bdc","from":"AF-001","to":"AM-002","amount_cents":2000,"currency":"USD","state":"COMMITTED","reason":null,"settlement":"ACCEPTED","rerouted_to":"shard-af","credit_delivered":false,"receipt_sha256":"575891533024bbabb6ae91b1f72e25f5b3a7ee2e0b27086b5fb6ec05e4b0dc61"}
+   shard-af: crédito retido = 20.00
+   shard-am e shard-eu REINICIADOS; a aguardar entrega...
+   estado final da tx 3b: {"txid":"bc75fd35-873b-4c9a-b46c-ce34023f4bdc","from":"AF-001","to":"AM-002","amount_cents":2000,"currency":"USD","state":"COMMITTED","reason":null,"settlement":"ACCEPTED","rerouted_to":"shard-af","credit_delivered":true,"receipt_sha256":"575891533024bbabb6ae91b1f72e25f5b3a7ee2e0b27086b5fb6ec05e4b0dc61"}
+   saldos [AM-002 recebeu 20.00]: EU-001=670.00  EU-002=500.00  AM-001=950.00  AM-002=320.00  AF-001=830.00  AF-002=330.00
+
+==============================================================================
+4. COORDENADOR MORRE APÓS DECIDIR COMMIT [recuperação pelo log durável]
+==============================================================================
+   cliente: ligação cortada (ECONNRESET) - coordenador caiu
+   EU-001 durante a falha: saldo=670.00 reservado=25.00 (fundos reservados, transacção em dúvida)
+   após reinício do coordenador: {"txid":"ad6bdf81-3c0f-4efb-9cdf-ccc4a5887cc6","from":"EU-001","to":"AM-002","amount_cents":2500,"currency":"USD","state":"COMMITTED","reason":null,"settlement":"ACCEPTED","rerouted_to":null,"credit_delivered":null,"receipt_sha256":"4d99675da047d1e96f73608fe1b1bb9af0b88ccd7d2b3127ccde41a121d13b10"}
+   saldos [após recuperação]: EU-001=645.00  EU-002=500.00  AM-001=950.00  AM-002=345.00  AF-001=830.00  AF-002=330.00
+
+==============================================================================
+5. PARTIÇÃO DE REDE NA FASE 2 (shard-AM ignora COMMIT) [202 COMMITTING -> reentrega]
+==============================================================================
+   HTTP 202 -> {"txid":"e024a736-9c0e-427a-9097-4c4445e00698","from":"EU-001","to":"AM-001","amount_cents":1000,"currency":"USD","state":"COMMITTING","reason":null,"settlement":null,"rerouted_to":null,"credit_delivered":null,"receipt_sha256":"24542e152e394870900397d8d426e80d620f7a161d0519b5f92bc64a1a330c8b"}
+   saldos [durante a partição (EU já debitado, AM ainda não creditado)]: EU-001=635.00  EU-002=500.00  AM-001=950.00  AM-002=345.00  AF-001=830.00  AF-002=330.00
+   partição removida; a aguardar reentrega automática...
+   estado final da tx 5: {"txid":"e024a736-9c0e-427a-9097-4c4445e00698","from":"EU-001","to":"AM-001","amount_cents":1000,"currency":"USD","state":"COMMITTED","reason":null,"settlement":"ACCEPTED","rerouted_to":null,"credit_delivered":null,"receipt_sha256":"236af9bf027488683626b56b320fb8e5788f4d43040f3ce58dc900b55a9299e0"}
+   saldos [consistente]: EU-001=635.00  EU-002=500.00  AM-001=960.00  AM-002=345.00  AF-001=830.00  AF-002=330.00
+
+==============================================================================
+6. SEGURANÇA
+==============================================================================
+ 6a. sem token:
+   HTTP 401 -> {"error":"missing_token"}
+ 6b. token forjado (assinado com outra chave RSA):
+   HTTP 401 -> {"error":"bad_signature"}
+ 6c. token com alg=none:
+   HTTP 401 -> {"error":"bad_alg"}
+ 6d. payload adulterado em trânsito (montante alterado depois de assinado o HMAC):
+   HTTP 400 -> {"error":"integrity_check_failed"}
+ 6e. cliente Carla tenta debitar conta da Ana:
+   HTTP 403 -> {"error":"not_your_account"}
+ 6f. nó legado rejeita pedido sem token de serviço:
+   HTTP 403 <?xml version="1.0" encoding="UTF-8"?><Ack><Status>REJECTED</Status><Reason>forbidden_role</Reason></Ack>
+ 6g. ligação em texto simples (HTTP) ao porto TLS:
+   resposta do servidor a HTTP simples: (ligação fechada sem dados: handshake TLS falhou)
+
+==============================================================================
+7. CONCORRÊNCIA: 60 transferências simultâneas de 10.00 a partir de EU-002 (saldo 500.00)
+==============================================================================
+   saldos [antes]: EU-001=635.00  EU-002=500.00  AM-001=960.00  AM-002=345.00  AF-001=830.00  AF-002=330.00
+   sucesso (201): 50   abortadas por fundos insuficientes (409): 10
+   saldos [depois]: EU-001=635.00  EU-002=0.00  AM-001=960.00  AM-002=845.00  AF-001=830.00  AF-002=330.00
+   EU-002 final = 0.00 (nunca negativo) | reservado = 0.00
+
+==============================================================================
+8. INVARIANTE DE CONSERVAÇÃO (soma de todos os saldos deve ser 3600.00 = 1000+500+800+300+700+300)
+==============================================================================
+   EU=635.00 + AM=1805.00 + AF=1160.00 = 3600.00  reservas pendentes=0  créditos retidos=0
+   >>> OK: nenhum dinheiro criado ou perdido
+
+==============================================================================
+9. DFS: ficheiros de auditoria partilhados escritos por cada nó
+==============================================================================
+   auth-service.jsonl     8 eventos
+   core-api.jsonl         275 eventos
+   legacy-bank.jsonl      58 eventos
+   shard-af.jsonl         11 eventos
+   shard-am.jsonl         133 eventos
+   shard-eu.jsonl         139 eventos

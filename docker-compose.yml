@@ -1,0 +1,203 @@
+# Global-Scale System - ambiente distribuido (Docker)
+# Rede dedicada com IPs fixos; DNS interno do Docker resolve os nomes dos servicos.
+# DFS: servidor NFS + volume NFS montado em todos os nos de aplicacao.
+name: global-scale
+
+x-node: &node
+  build: { context: ., dockerfile: Dockerfile.node }
+  restart: unless-stopped
+  volumes:
+    # Apenas material público JWT e certificados TLS necessários ao servidor.
+    - ./certs/server.crt:/certs/server.crt:ro
+    - ./certs/server.key:/certs/server.key:ro
+    - ./certs/ca.crt:/certs/ca.crt:ro
+    - ./certs/jwt_public.pem:/certs/jwt_public.pem:ro
+    - dfs-audit:/mnt/dfs/audit          # <- Sistema de Ficheiros Distribuido (NFS)
+  environment: &env
+    CERT_DIR: /certs
+    AUDIT_DIR: /mnt/dfs/audit
+    DATA_DIR: /data
+    INTEGRITY_KEY: ${INTEGRITY_KEY:-chave-integridade-dev}
+    SVC_CORE_SECRET: ${SVC_CORE_SECRET:-core-secret}
+
+services:
+
+  nfs-server:
+    image: itsthenetwork/nfs-server-alpine:latest
+    container_name: gs-nfs
+    privileged: true
+    environment:
+      SHARED_DIRECTORY: /nfsshare
+    volumes:
+      - nfs-data:/nfsshare
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qiE ':0801 [0-9A-F:]+ 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+    networks:
+      gs-net:
+        ipv4_address: 172.28.0.10
+  auth-service:
+    <<: *node
+    container_name: gs-auth
+    hostname: auth-service
+    command: node auth-service/server.js
+    environment: { <<: *env, PORT: "9444" }
+    volumes:
+      - ./certs/server.crt:/certs/server.crt:ro
+      - ./certs/server.key:/certs/server.key:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/jwt_public.pem:/certs/jwt_public.pem:ro
+      - ./certs/jwt_private.pem:/certs/jwt_private.pem:ro
+      - dfs-audit:/mnt/dfs/audit
+    ports: ["9444:9444"]
+    depends_on:
+      nfs-server: { condition: service_healthy }
+    networks: { gs-net: { ipv4_address: 172.28.0.20 } }
+
+  shard-eu:
+    <<: *node
+    container_name: gs-shard-eu
+    hostname: shard-eu
+    command: node shard-node/server.js
+    environment: { <<: *env, PORT: "9101", REGION: EU }
+    volumes:
+      - ./certs/server.crt:/certs/server.crt:ro
+      - ./certs/server.key:/certs/server.key:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/jwt_public.pem:/certs/jwt_public.pem:ro
+      - dfs-audit:/mnt/dfs/audit
+      - shard-eu-data:/data
+    depends_on:
+      nfs-server: { condition: service_healthy }
+    networks: { gs-net: { ipv4_address: 172.28.0.31 } }
+
+  shard-am:
+    <<: *node
+    container_name: gs-shard-am
+    hostname: shard-am
+    command: node shard-node/server.js
+    environment: { <<: *env, PORT: "9102", REGION: AM }
+    volumes:
+      - ./certs/server.crt:/certs/server.crt:ro
+      - ./certs/server.key:/certs/server.key:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/jwt_public.pem:/certs/jwt_public.pem:ro
+      - dfs-audit:/mnt/dfs/audit
+      - shard-am-data:/data
+    depends_on:
+      nfs-server: { condition: service_healthy }
+    networks: { gs-net: { ipv4_address: 172.28.0.32 } }
+
+  shard-af:
+    <<: *node
+    container_name: gs-shard-af
+    hostname: shard-af
+    command: node shard-node/server.js
+    environment: { <<: *env, PORT: "9103", REGION: AF }
+    volumes:
+      - ./certs/server.crt:/certs/server.crt:ro
+      - ./certs/server.key:/certs/server.key:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/jwt_public.pem:/certs/jwt_public.pem:ro
+      - dfs-audit:/mnt/dfs/audit
+      - shard-af-data:/data
+    depends_on:
+      nfs-server: { condition: service_healthy }
+    networks: { gs-net: { ipv4_address: 172.28.0.33 } }
+
+  legacy-bank:
+    build: { context: ., dockerfile: Dockerfile.legacy }
+    container_name: gs-legacy
+    hostname: legacy-bank
+    restart: unless-stopped
+    environment: { CERT_DIR: /certs, AUDIT_DIR: /mnt/dfs/audit, DATA_DIR: /data, PORT: "9200" }
+    volumes:
+      - ./certs/server.crt:/certs/server.crt:ro
+      - ./certs/server.key:/certs/server.key:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/jwt_public.pem:/certs/jwt_public.pem:ro
+      - dfs-audit:/mnt/dfs/audit
+      - legacy-data:/data
+    depends_on:
+      nfs-server: { condition: service_healthy }
+    networks: { gs-net: { ipv4_address: 172.28.0.40 } }
+
+  core-api:
+    <<: *node
+    container_name: gs-core
+    hostname: core-api
+    command: node core-api/server.js
+    environment:
+      <<: *env
+      PORT: "9443"
+      AUTH_URL: https://auth-service:9444
+      SHARD_EU_URL: https://shard-eu:9101
+      SHARD_AM_URL: https://shard-am:9102
+      SHARD_AF_URL: https://shard-af:9103
+      LEGACY_URL: https://legacy-bank:9200
+    volumes:
+      - ./certs/server.crt:/certs/server.crt:ro
+      - ./certs/server.key:/certs/server.key:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/jwt_public.pem:/certs/jwt_public.pem:ro
+      - dfs-audit:/mnt/dfs/audit
+      - core-data:/data
+    ports: ["9443:9443"]
+    depends_on: [auth-service, shard-eu, shard-am, shard-af, legacy-bank]
+    networks: { gs-net: { ipv4_address: 172.28.0.50 } }
+
+  web-ui:
+    <<: *node
+    container_name: gs-web
+    hostname: web-ui
+    command: node web-ui/server.js
+    environment:
+      <<: *env
+      PORT: "9500"
+      AUTH_URL: https://auth-service:9444
+      CORE_URL: https://core-api:9443
+      SHARD_EU_URL: https://shard-eu:9101
+      SHARD_AM_URL: https://shard-am:9102
+      SHARD_AF_URL: https://shard-af:9103
+      LEGACY_URL: https://legacy-bank:9200
+    ports: ["9500:9500"]
+    depends_on: [core-api]
+    networks: { gs-net: { ipv4_address: 172.28.0.60 } }
+
+networks:
+  gs-net:
+    driver: bridge
+    ipam: { config: [ { subnet: 172.28.0.0/24 } ] }
+
+volumes:
+  core-data:
+    name: global-scale_core-data
+
+  dfs-audit:
+    name: global-scale_dfs-audit
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=172.28.0.10,nolock,soft,rw,vers=4
+      device: ":/"
+
+  legacy-data:
+    name: global-scale_legacy-data
+
+  nfs-data:
+    name: global-scale_nfs-data
+    driver: local
+
+  shard-af-data:
+    name: global-scale_shard-af-data
+
+  shard-am-data:
+    name: global-scale_shard-am-data
+
+  shard-eu-data:
+    name: global-scale_shard-eu-data
+    
+ 

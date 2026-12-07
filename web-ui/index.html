@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global-Scale Bank | Plataforma Financeira</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--tx:#1b2430;--mut:#6b7686;--bd:#dde3ec;--pri:#1f4e79;--pri2:#2f6db0;--ok:#1e8e4e;--warn:#c27c0e;--bad:#c0392b;--code:#f0f3f8}
+@media(prefers-color-scheme:dark){:root{--bg:#10151c;--card:#19212b;--tx:#e6ebf2;--mut:#93a0b2;--bd:#2a3543;--pri:#5b9bd5;--pri2:#7db4e6;--ok:#4cc27d;--warn:#e0a53a;--bad:#ef6f61;--code:#202a36}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+header h1{font-size:16px;margin:0;flex:1}.badge{padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--code);color:var(--pri)}
+main{max-width:1100px;margin:0 auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{font-size:14px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.acc{border:1px solid var(--bd);border-radius:10px;padding:14px}.acc .id{font-size:12px;color:var(--mut)}.acc .bal{font-size:26px;font-weight:700;margin:4px 0}
+.acc .meta{font-size:12px;color:var(--mut)}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+button{padding:9px 14px;border:0;border-radius:8px;background:var(--pri);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button:hover{background:var(--pri2)}button.sec{background:var(--code);color:var(--tx);border:1px solid var(--bd)}button.bad{background:var(--bad)}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 8px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}th{color:var(--mut);font-weight:600;font-size:12px}
+.st{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:700}
+.COMMITTED,.UP,.ACCEPTED{background:#1e8e4e22;color:var(--ok)}.COMMITTING,.ABORTING,.PENDING,.DEGRADED,.PREPARING{background:#c27c0e22;color:var(--warn)}.ABORTED,.DOWN{background:#c0392b22;color:var(--bad)}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}.tabs button{background:var(--card);color:var(--tx);border:1px solid var(--bd)}.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.msg{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--code);font-size:13px}.msg.err{border-left:4px solid var(--bad)}.msg.okk{border-left:4px solid var(--ok)}.msg.wr{border-left:4px solid var(--warn)}
+.login{max-width:380px;margin:9vh auto}.hint{font-size:12px;color:var(--mut);margin-top:12px}.hint a{color:var(--pri);cursor:pointer;text-decoration:underline}
+.nodes{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.node{border:1px solid var(--bd);border-radius:10px;padding:10px}.node b{display:block}.node small{color:var(--mut)}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}.sum{font-size:20px;font-weight:700}.scroll{max-height:380px;overflow:auto}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header><h1>Global-Scale Bank</h1><span id="who" class="badge hide"></span><button id="out" class="sec hide">Sair</button></header>
+<main>
+
+<section id="login" class="card login">
+  <h2>Iniciar sessão</h2>
+  <label>Utilizador</label><input id="u" autocomplete="username">
+  <label>Palavra-passe</label><input id="p" type="password" autocomplete="current-password">
+  <div style="margin-top:14px"><button id="go" style="width:100%">Entrar</button></div>
+  <div id="lmsg"></div>
+  <div class="hint">Contas de demonstração:
+    <a data-u="ana" data-p="ana123">ana</a> (cliente da Europa) ·
+    <a data-u="carla" data-p="carla123">carla</a> (cliente das Américas) ·
+    <a data-u="amina" data-p="amina123">amina</a> (cliente de África) ·
+    <a data-u="admin" data-p="admin123">admin</a></div>
+</section>
+
+<section id="app" class="hide">
+  <div id="tabs" class="tabs"></div>
+
+  <div id="v-accounts">
+    <div class="card"><h2>As minhas contas</h2><div id="accs" class="grid"></div></div>
+  </div>
+
+  <div id="v-transfer" class="card">
+    <h2>Nova transferência</h2>
+    <div class="row">
+      <div><label>Conta de origem</label><select id="from"></select></div>
+      <div><label>Conta de destino</label><select id="to"></select></div>
+      <div><label>Montante (USD)</label><input id="amt" type="number" min="0.01" step="0.01" placeholder="100.00"></div>
+    </div>
+    <div style="margin-top:12px"><button id="send">Transferir</button></div>
+    <div id="tmsg"></div>
+  </div>
+
+  <div id="v-history" class="card"><h2>Histórico de transferências</h2><div class="scroll"><table><thead><tr><th>Hora</th><th>Origem</th><th>Destino</th><th>Montante</th><th>Estado</th><th>Legado</th></tr></thead><tbody id="hist"></tbody></table></div></div>
+
+  <div id="v-admin" class="hide">
+    <div class="card"><h2>Estado dos nós</h2><div id="nodes" class="nodes"></div></div>
+    <div class="card"><h2>Invariante de conservação</h2>
+      <div id="inv"></div></div>
+    <div class="card"><h2>Auditoria (DFS, todos os nós)</h2><div class="scroll"><table><thead><tr><th>Hora</th><th>Nó</th><th>Evento</th><th>Detalhe</th></tr></thead><tbody id="audit"></tbody></table></div></div>
+    <div class="card"><h2>Injeção de falhas (demonstração)</h2>
+      <div class="row">
+        <button class="bad" data-f='{"target":"core","crash":"after_decision"}'>Core: interromper após decidir COMMIT</button>
+        <button class="bad" data-f='{"target":"am","drop_commit":true}'>Shard AM: ignorar COMMIT</button>
+        <button class="bad" data-f='{"target":"eu","drop_commit":true}'>Shard EU: ignorar COMMIT</button>
+        <button class="bad" data-f='{"target":"af","drop_commit":true}'>Shard AF: ignorar COMMIT</button>
+        <button class="sec" data-f='{"target":"core"}'>Limpar falha do Core</button>
+        <button class="sec" data-f='{"target":"am"}'>Limpar shard-AM</button>
+        <button class="sec" data-f='{"target":"eu"}'>Limpar shard-EU</button>
+        <button class="sec" data-f='{"target":"af"}'>Limpar shard-AF</button>
+      </div>
+      <div id="fmsg"></div>
+      <div class="hint">Para parar um nó por completo: <span class="mono">docker stop gs-shard-am</span> (e <span class="mono">docker start gs-shard-am</span> para o repor). Estes botões simulam falhas de rede e do coordenador.</div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = (c) => (c / 100).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let token = sessionStorage.getItem('gs_token'), me = null, tab = 'accounts', timer = null, accounts = [];
+
+const accountCache = new Map();
+
+async function api(path, opts = {}) {
+  const r = await fetch('/api' + path, { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  let j = {}; try { j = await r.json(); } catch (_) {}
+  if (r.status === 401 && token) { logout(); }
+  return { status: r.status, data: j };
+}
+function msg(id, text, cls) { $(id).innerHTML = `<div class="msg ${cls || ''}">${text}</div>`; }
+const badge = (s) => `<span class="st ${esc(s)}">${esc(s || '-')}</span>`;
+
+// ----- login / logout -----
+document.querySelectorAll('.hint a').forEach((a) => a.onclick = () => { $('u').value = a.dataset.u; $('p').value = a.dataset.p; });
+$('go').onclick = async () => {
+  const r = await api('/login', { method: 'POST', body: { username: $('u').value, password: $('p').value } });
+  if (r.status !== 200) return msg('lmsg', r.status === 401 ? 'Credenciais inválidas.' : 'Serviço de autenticação indisponível.', 'err');
+  token = r.data.access_token; sessionStorage.setItem('gs_token', token); start();
+};
+$('p').onkeydown = (e) => { if (e.key === 'Enter') $('go').click(); };
+function logout() { token = null; me = null; sessionStorage.removeItem('gs_token'); clearInterval(timer); $('app').classList.add('hide'); $('login').classList.remove('hide'); $('who').classList.add('hide'); $('out').classList.add('hide'); }
+$('out').onclick = logout;
+
+async function start() {
+  const r = await api('/me'); if (r.status !== 200) return logout();
+  me = r.data; $('login').classList.add('hide'); $('app').classList.remove('hide');
+  $('who').textContent = `${me.user} · ${me.role}`; $('who').classList.remove('hide'); $('out').classList.remove('hide');
+  const tabs = me.role === 'admin' ? [['accounts', 'Contas'], ['transfer', 'Transferir'], ['admin', 'Administração']] : [['accounts', 'Contas e transferências']];
+  $('tabs').innerHTML = tabs.length > 1 ? tabs.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('') : '';
+  $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { tab = b.dataset.t; render(); });
+  tab = me.role === 'admin' ? 'admin' : 'accounts'; render();
+  clearInterval(timer); timer = setInterval(refresh, 3000);
+}
+
+function render() {
+  const adm = me.role === 'admin';
+  $('tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
+  $('v-accounts').classList.toggle('hide', !(adm ? tab === 'accounts' : true));
+  $('v-transfer').classList.toggle('hide', !(adm ? tab === 'transfer' : true));
+  $('v-history').classList.toggle('hide', !(adm ? (tab === 'transfer' || tab === 'accounts') : true));
+  $('v-admin').classList.toggle('hide', !(adm && tab === 'admin'));
+  refresh();
+}
+
+async function refresh() {
+  if (!me) return;
+
+  const [a, h] = await Promise.all([
+    api('/accounts'),
+    api('/transfers')
+  ]);
+
+  if (a.status === 200 && Array.isArray(a.data.accounts)) {
+    accounts = a.data.accounts.map((account) => {
+      // Atualiza a cache apenas com dados válidos recebidos do servidor.
+      if (!account.error && Number.isFinite(account.balance)) {
+        accountCache.set(account.id, { ...account });
+        return { ...account, stale: false };
+      }
+
+      // Se a conta falhar temporariamente, mantém o último saldo conhecido.
+      const previous = accountCache.get(account.id);
+      if (previous) {
+        return {
+          ...previous,
+          stale: true,
+          staleReason: account.error || 'nó temporariamente indisponível'
+        };
+      }
+
+    
+      return account;
+    });
+
+    drawAccounts();
+  }
+
+
+  if (h.status === 200) drawHistory(h.data.transfers);
+  if (me.role === 'admin' && tab === 'admin') drawAdmin();
+}
+
+function drawAccounts() {
+  $('accs').innerHTML = accounts.map((x) => {
+    if (x.error) {
+      return `<div class="acc">
+        <div class="id">${esc(x.id)}</div>
+        <div class="bal" style="color:var(--bad)">Indisponível</div>
+        <div class="meta">${esc(x.error)}</div>
+      </div>`;
+    }
+
+    const status = x.stale
+      ? '<span style="color:var(--warn)">Saldo temporário — último valor conhecido. As transferências estão bloqueadas.</span>'
+      : x.failover
+        ? '<span style="color:var(--ok)">Consulta através de uma réplica</span>'
+        : 'Saldo atualizado';
+
+    return `<div class="acc">
+      <div class="id">${esc(x.id)} · ${esc(x.owner)} · ${esc(x.node)}</div>
+      <div class="bal">${money(x.balance)} <small>${esc(x.currency)}</small></div>
+      <div class="meta">${status}</div>
+      <div class="meta">${x.reserved ? 'Reservado em transações: ' + money(x.reserved) : 'Sem reservas pendentes'}</div>
+    </div>`;
+  }).join('');
+
+  const mine = me.role === 'admin'
+    ? accounts
+    : accounts.filter((x) => (me.accounts || []).includes(x.id));
+
+  const keep = [$('from').value, $('to').value];
+
+  $('from').innerHTML = mine.map((x) =>
+    `<option value="${esc(x.id)}" ${x.error || x.stale ? 'disabled' : ''}>${esc(x.id)}${x.stale ? ' (temporário)' : x.error ? ' (indisponível)' : ''}</option>`
+  ).join('');
+
+  $('to').innerHTML = ['EU-001', 'EU-002', 'AM-001', 'AM-002', 'AF-001', 'AF-002']
+    .map((id) => `<option value="${id}">${id}</option>`).join('');
+
+  if (keep[0]) $('from').value = keep[0];
+  if (keep[1]) $('to').value = keep[1];
+
+  updateTransferAvailability();
+}
+
+
+function updateTransferAvailability() {
+  const selected = accounts.find((x) => x.id === $('from').value);
+  $('send').disabled = !selected || !!selected.error || !!selected.stale;
+}
+
+$('from').addEventListener('change', updateTransferAvailability);
+
+function drawHistory(list) {
+  $('hist').innerHTML = list.length ? list.map((t) => `<tr><td>${esc(new Date(t.created).toLocaleTimeString('pt-PT'))}</td><td>${esc(t.from)}</td><td>${esc(t.to)}</td><td>${money(t.amount_cents)} ${esc(t.currency)}</td><td>${badge(t.state)}${t.reason ? `<div class="mono" style="color:var(--mut)">${esc(t.reason)}</div>` : ''}</td><td>${t.settlement ? badge(t.settlement) : '-'}</td></tr>`).join('')
+    : '<tr><td colspan="6" style="color:var(--mut)">Ainda sem transferências.</td></tr>';
+}
+
+$('send').onclick = async () => {
+  $('send').disabled = true; msg('tmsg', 'A processar (Two-Phase Commit)...', 'wr');
+
+  const fingerprint = [$('from').value, $('to').value, $('amt').value].join('|');
+  let pending = null;
+  try { pending = JSON.parse(sessionStorage.getItem('gs-pending-transfer') || 'null'); } catch (_) {}
+  if (!pending || pending.fingerprint !== fingerprint) {
+    pending = { fingerprint, key: (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`) };
+    sessionStorage.setItem('gs-pending-transfer', JSON.stringify(pending));
+  }
+  let r;
+  try {
+    r = await api('/transfer', { method: 'POST', headers: { 'Idempotency-Key': pending.key }, body: { from: $('from').value, to: $('to').value, amount: $('amt').value } });
+  } catch (_) {
+    $('send').disabled = false;
+    msg('tmsg', 'Sem resposta do servidor. Pode repetir a operação; a mesma chave será reutilizada para evitar duplicação.', 'wr');
+    return;
+  }
+  const d = r.data;
+  if (r.status !== 503) sessionStorage.removeItem('gs-pending-transfer');
+  const text = { 201: d.rerouted_to ? `Concluída (COMMITTED): o nó de destino está indisponível, por isso o crédito ficou retido em ${esc(d.rerouted_to)} e será entregue automaticamente quando o nó voltar.` : `Transferência concluída (COMMITTED).`, 202: `Aceite e em confirmação (COMMITTING): um nó está lento ou indisponível; será concluída automaticamente quando voltar.`,
+    409: d.reason === 'insufficient_funds' ? 'Recusada: fundos insuficientes. Nenhum saldo foi alterado.' : `Recusada (${esc(d.state)}): ${esc(d.reason)}. Nenhum saldo foi alterado.`,
+    400: d.error === 'integrity_check_failed' ? 'Mensagem rejeitada: falhou a verificação de integridade.' : 'Dados inválidos: ' + esc(d.error),
+    403: 'Não tem permissão para debitar esta conta.', 503: 'ServiÃ§o indisponível.' }[r.status] || ('Erro ' + r.status);
+  msg('tmsg', text + (d.txid ? ` <span class="mono">(${esc(d.txid.slice(0, 8))})</span>` : ''), r.status === 201 ? 'okk' : r.status === 202 ? 'wr' : 'err');
+  refresh();
+  updateTransferAvailability();
+};
+
+async function drawAdmin() {
+  const [o, au] = await Promise.all([api('/admin/overview'), api('/admin/audit')]);
+  if (o.status === 200) {
+    $('nodes').innerHTML = o.data.nodes.map((n) => `<div class="node"><b>${esc(n.name)}</b>${badge(n.status)} <small>${n.ms !== null ? n.ms + ' ms' : ''}</small></div>`).join('');
+    const t = o.data.totals;
+    $('inv').innerHTML = t.sum === null
+      ? '<div class="msg wr">Não Ã© possÃ­vel verificar: algum fragmento está indisponível.</div>'
+      : `<div class="sum">${money(t.sum)} USD <small style="color:var(--mut);font-weight:400">(esperado ${money(t.expected)})</small> ${badge(t.sum === t.expected ? 'COMMITTED' : 'ABORTED').replace(/>[^<]*</, '>' + (t.sum === t.expected ? 'CONSISTENTE' : 'INCONSISTENTE') + '<')}</div>
+         <div class="meta" style="color:var(--mut)">Europa ${money(t.eu.total_balance)} + Américas ${money(t.am.total_balance)} + África ${money(t.af.total_balance)}${t.held ? ' + em trânsito (nó de destino caído) ' + money(t.held) : ''} · reservas pendentes: ${money(t.reserved)}</div>`;
+  }
+  if (au.status === 200) $('audit').innerHTML = au.data.events.map((e) => { const { ts, node, event, ...rest } = e; return `<tr><td class="mono">${esc(ts.slice(11, 19))}</td><td>${esc(node)}</td><td><b>${esc(event)}</b></td><td class="mono" style="color:var(--mut)">${esc(JSON.stringify(rest).slice(0, 140))}</td></tr>`; }).join('');
+}
+document.querySelectorAll('[data-f]').forEach((b) => b.onclick = async () => {
+  const r = await api('/admin/fault', { method: 'POST', body: JSON.parse(b.dataset.f) });
+  msg('fmsg', r.status === 200 ? 'Configuração aplicada: ' + esc(JSON.stringify(r.data)) : 'Falhou (nó indisponível?)', r.status === 200 ? 'okk' : 'err');
+});
+
+if (token) start();
+</script>
+</body>
+</html>
