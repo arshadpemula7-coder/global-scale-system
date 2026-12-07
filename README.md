@@ -3,15 +3,7 @@
 
 Plataforma financeira distribuída — Exame Prático de Sistemas Distribuídos e Paralelos (ISUTC).
 
-## Arquitectura
 
-```
-Cliente --HTTPS+JWT--> core-api (coordenador 2PC) --HTTPS+JWT(svc)--> shard-eu (BDD, região EU)
-                          |  \                                   |-> shard-am (BDD, região AM)
-                          |   \                                  \-> shard-af (BDD, região AF - África)
-                          |   \--XML/HTTPS--> legacy-bank (Python, banco parceiro)
-auth-service (emite JWT RS256)        Todos os nós --> DFS (NFS) /mnt/dfs/audit
-```
 
 | Nó | Tecnologia | Porta | Função |
 |---|---|---|---|
