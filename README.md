@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Global-Scale System
 
 Plataforma financeira distribuída — Exame Prático de Sistemas Distribuídos e Paralelos (ISUTC).
@@ -181,3 +182,7 @@ O volume `dfs-audit` é um NFS montado pelo **daemon do Docker** contra o conten
    docker compose -f docker-compose.yml -f docker-compose.nonfs.yml up --build -d
    ```
    Todos os nós continuam a escrever no mesmo `/mnt/dfs/audit` partilhado; só deixa de ser sobre NFS. Com NFS real é preciso um anfitrião Linux (o enunciado/relatório deve indicar qual das duas variantes foi usada).
+=======
+# global-scale-system
+Sistema Financeiro Distribuído com Replicação, Two-Phase Commit e Failover Automático.
+>>>>>>> da01d871acdc9812e54e6c2625d039987c6e21ce
